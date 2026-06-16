@@ -1,0 +1,12 @@
+﻿{
+    "EntryTimeEpoch": 1781580546543,
+    "DeviceName": "A571992",
+    "Location": {
+        "Longitude": -73.88,
+        "Latitude": 40.81
+    },
+    "DeviceId": "863257063350583",
+    "Temperature": {
+        "Celsius": 10.08
+    }
+}
