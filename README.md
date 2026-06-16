@@ -8,45 +8,6 @@ Postgres driver, Vitest.
 
 ---
 
-## Quick start
-
-```bash
-# 1. Install deps
-npm install
-
-# 2. Set up env
-cp .env.example .env
-# Edit .env: set DATABASE_URL (Neon/Vercel/Supabase) and API_KEYS
-
-# 3. Create schema (either method works)
-psql "$DATABASE_URL" -f src/db/migrations/0000_initial.sql
-# or, if you have drizzle-kit:  npm run db:push
-
-# 4. Run tests
-npm test
-
-# 5. Run locally
-npm run dev
-# -> http://localhost:3000
-```
-
-## Deploy to Vercel
-
-1. Push this repo to GitHub.
-2. In the Vercel dashboard: **New Project** → import the repo.
-3. Add a Postgres database (Vercel Storage → Postgres, which provisions Neon),
-   or use an external Neon/Supabase. Copy the connection string.
-4. Add environment variables:
-   - `DATABASE_URL` (pooled connection string)
-   - `API_KEYS` (comma-separated; generate with `openssl rand -hex 32`)
-5. Deploy. Run the migration SQL against the production DB once.
-6. Smoke test:
-   ```bash
-   curl https://your-app.vercel.app/api/health
-   ```
-
----
-
 ## API
 
 ### `POST /api/webhook/tive`
