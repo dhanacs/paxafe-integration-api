@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+console.log("console.log("");");import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { webhookEvents, devices, sensorReadings, locationReadings } from '../db/schema';
 import {
@@ -47,29 +47,65 @@ export async function ingestTivePayload(args: {
   const { rawBody, idempotencyKey, requestId } = args;
   const t0 = Date.now();
 
-  // 1. Shape validation FIRST — pure in-memory, no DB. This means a malformed
-  //    payload (or a DDoS of garbage) can't fill up webhook_events, and we
-  //    can still return useful errors when the DB is unreachable.
-  //    The downside: malformed payloads aren't audited. That's the right
-  //    tradeoff — schema-invalid means the upstream is fundamentally broken,
-  //    and the upstream's own logs are the better source of truth.
+  // 1. Shape validation FIRST — pure in-memory, no DB. We validate before
+  //    touching the DB so we can still return useful 422 errors when the DB
+  //    is unreachable.
+  //
+  //    On failure we *also* best-effort persist the rejection to
+  //    webhook_events so that operators can see what bad data upstream
+  //    systems are sending (query: SELECT * FROM webhook_events WHERE
+  //    status = 'rejected'). If the DB insert fails, we still return the
+  //    422 — the audit row is a nice-to-have, not a gate.
   const parsed = tivePayloadSchema.safeParse(rawBody);
   if (!parsed.success) {
     const details = parsed.error.flatten();
-    log.warn('payload_rejected_pre_audit', {
+    const errorInfo = {
+      code: 'schema_validation_failed',
+      message: 'Payload did not match Tive schema',
+      details,
+    };
+
+    // Best-effort: persist the rejected payload for forensics.
+    let auditEventId = '';
+    try {
+      // Extract whatever identifiers we can from the raw body, even though
+      // it didn't pass validation — helpful for filtering in the events list.
+      const raw = rawBody as Record<string, unknown> | null;
+      const [event] = await db
+        .insert(webhookEvents)
+        .values({
+          provider: 'Tive',
+          rawPayload: (rawBody ?? {}) as object,
+          status: 'rejected',
+          errorMessage: errorInfo.message,
+          errorDetails: { code: errorInfo.code, ...details },
+          idempotencyKey: idempotencyKey ?? null,
+          deviceId: raw?.DeviceName != null ? String(raw.DeviceName) : null,
+          deviceImei: raw?.DeviceId != null ? String(raw.DeviceId) : null,
+          processingMs: Date.now() - t0,
+        })
+        .returning({ id: webhookEvents.id });
+      auditEventId = event.id;
+    } catch (auditErr) {
+      // DB is down — that's fine, the caller still gets a useful 422.
+      log.warn('schema_reject_audit_failed', {
+        requestId,
+        reason: auditErr instanceof Error ? auditErr.message : String(auditErr),
+      });
+    }
+
+    log.warn('payload_rejected', {
       requestId,
       status: 'schema_validation_failed',
+      audited: auditEventId !== '',
       durationMs: Date.now() - t0,
     });
+
     return {
       status: 'rejected',
-      eventId: '',
+      eventId: auditEventId,
       httpStatus: 422,
-      error: {
-        code: 'schema_validation_failed',
-        message: 'Payload did not match Tive schema',
-        details,
-      },
+      error: errorInfo,
     };
   }
   const payload: TivePayload = parsed.data;
