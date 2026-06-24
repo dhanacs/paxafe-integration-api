@@ -1,4 +1,4 @@
-console.log("console.log("");");import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { webhookEvents, devices, sensorReadings, locationReadings } from '../db/schema';
 import {
